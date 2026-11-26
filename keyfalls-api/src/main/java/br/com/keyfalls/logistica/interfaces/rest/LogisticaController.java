@@ -26,9 +26,9 @@ import java.net.URI;
 import java.util.Objects;
 import java.util.UUID;
 
-@RestController //porta de entrada REST da API
+@RestController
 @Tag(name = "3. Logistica de Prova", description = "Locais de prova, salas homogeneas por cargo, alocacao por proximidade e lista de presenca")
-@SecurityRequirement(name = "bearerJwt") //autenticação via token JWT
+@SecurityRequirement(name = "bearerJwt") 
 public class LogisticaController {
 
     private final LogisticaUseCases logisticaUseCases; //conexao para a camada de regras
