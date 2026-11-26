@@ -33,23 +33,23 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Handler de aplicacao do contexto Comunicacao (Observer Pattern via @EventListener e Slf4j),
- * protegido por idempotencia.
- */
-@Service
+/*-Observer Pattern via @EventListener e Slf4j
+  -protegido por idempotencia. */
+
+@Service //fica "ouvindo" eventos do sistema para disparar emails automaticamente
 public class NotificacaoCandidatoEventHandler {
 
     private static final Logger log = LoggerFactory.getLogger(NotificacaoCandidatoEventHandler.class);
 
+    //Identificadores de cada tipo de evento para não mandar emails repetidos
     private static final String CONSUMIDOR_ISENCAO = "comunicacao.isencao-julgada";
     private static final String CONSUMIDOR_INSCRICAO = "comunicacao.inscricao-realizada";
     private static final String CONSUMIDOR_SALA = "comunicacao.sala-alocada";
     private static final String CONSUMIDOR_RESULTADO_FINAL = "comunicacao.resultado-final";
 
-    private final EnviadorEmailPort enviadorEmail;
-    private final ConsultaDestinatarioPort consultaDestinatario;
-    private final EventoProcessadoRepository eventoProcessadoRepository;
+    private final EnviadorEmailPort enviadorEmail; //autoexplicativo
+    private final ConsultaDestinatarioPort consultaDestinatario; //puxa nome, email e dados da sala do candidato
+    private final EventoProcessadoRepository eventoProcessadoRepository; //guarda histórico
     private final Clock clock;
 
     @Autowired
@@ -61,13 +61,13 @@ public class NotificacaoCandidatoEventHandler {
         Clock clock
     ) {
         this(
-            mensagem -> log.info(
-                "[SIMULACAO E-MAIL SLF4J] Para: {} | Assunto: {} | Corpo: {}",
+            mensagem -> log.info( //simula o envio do email imprimindo no log do sistema
+                "[SIMULACAO E-MAIL SLF4J] Para: {} | Assunto: {} | Texto: {}",
                 mensagem.destinatario().endereco(),
                 mensagem.assunto(),
                 mensagem.corpo().replace("\n", " ")
             ),
-            new ConsultaDestinatarioPort() {
+            new ConsultaDestinatarioPort() { //adaptador: busca o candidato e retorna apenas nome e email
                 @Override
                 public DadosContatoCandidato buscarPorCandidatoId(CandidatoId candidatoId) {
                     Candidato c = candidatoRepository.buscarPorId(candidatoId)
@@ -78,7 +78,7 @@ public class NotificacaoCandidatoEventHandler {
                 @Override
                 public DadosContatoCandidato buscarPorInscricaoId(InscricaoId inscricaoId) {
                     Inscricao insc = inscricaoRepository.buscarPorId(inscricaoId)
-                        .orElseThrow(() -> new RegraDeNegocioException("Inscricao nao encontrada: " + inscricaoId.valor()));
+                    .orElseThrow(() -> new RegraDeNegocioException("Inscricao nao encontrada: " + inscricaoId.valor()));
                     return buscarPorCandidatoId(insc.candidatoId());
                 }
 
@@ -119,10 +119,7 @@ public class NotificacaoCandidatoEventHandler {
         this.clock = Objects.requireNonNull(clock);
     }
 
-    /**
-     * Notificacao transacional do julgamento de isencao.
-     */
-    @EventListener
+    @EventListener //dispara automaticamente quando uma isenção é julgada (mesma estrutura dos métodos abaixo)
     public void tratarIsencaoJulgada(IsencaoJulgada evento) {
         Objects.requireNonNull(evento, "Evento IsencaoJulgada obrigatorio.");
         if (eventoProcessadoRepository.jaFoiProcessado(evento.eventId(), CONSUMIDOR_ISENCAO)) {
@@ -147,10 +144,7 @@ public class NotificacaoCandidatoEventHandler {
         eventoProcessadoRepository.registrarProcessamento(evento.eventId(), CONSUMIDOR_ISENCAO, Instant.now(clock));
     }
 
-    /**
-     * Confirmacao de inscricao realizada.
-     */
-    @EventListener
+    @EventListener //dispara automaticamente quando o candidato conclui a inscrição
     public void tratarInscricaoRealizada(InscricaoRealizada evento) {
         Objects.requireNonNull(evento, "Evento InscricaoRealizada obrigatorio.");
         if (eventoProcessadoRepository.jaFoiProcessado(evento.eventId(), CONSUMIDOR_INSCRICAO)) {
@@ -166,31 +160,25 @@ public class NotificacaoCandidatoEventHandler {
         eventoProcessadoRepository.registrarProcessamento(evento.eventId(), CONSUMIDOR_INSCRICAO, Instant.now(clock));
     }
 
-    /**
-     * Convocacao e aviso de ensalamento.
-     */
-    @EventListener
+    @EventListener //PRINCIPAL: reage assim que o AlocadorDeSalas define a sala do candidato
     public void tratarSalaAlocada(SalaAlocada evento) {
         Objects.requireNonNull(evento, "Evento SalaAlocada obrigatorio.");
-        if (eventoProcessadoRepository.jaFoiProcessado(evento.eventId(), CONSUMIDOR_SALA)) {
+        if (eventoProcessadoRepository.jaFoiProcessado(evento.eventId(), CONSUMIDOR_SALA)) { //impede mandar 2x (indempotÊncia)
             return;
         }
 
-        var destinatario = consultaDestinatario.buscarPorInscricaoId(evento.inscricaoId());
-        var local = consultaDestinatario.buscarDetalhesSala(evento.localDeProvaId(), evento.salaId());
+        var destinatario = consultaDestinatario.buscarPorInscricaoId(evento.inscricaoId()); //busca nome e email do candidato
+        var local = consultaDestinatario.buscarDetalhesSala(evento.localDeProvaId(), evento.salaId()); //busca nome da escola, sala e endereço
 
         String assunto = "[KeyFalls] Cartao de Convocacao - Local e Sala de Prova";
-        String corpo = "Ola, %s. Voce foi alocado em %s (Sala %s) - Endereco: %s."
-            .formatted(destinatario.nomeCompleto(), local.nomeInstituicao(), local.identificacaoSala(), local.enderecoFormatado());
+        String corpo = "Ola, %s. Voce foi alocado em %s (Sala %s) - Endereco: %s." //
+           .formatted(destinatario.nomeCompleto(), local.nomeInstituicao(), local.identificacaoSala(), local.enderecoFormatado());
 
-        enviadorEmail.enviar(new MensagemTransacional(destinatario.email(), assunto, corpo));
-        eventoProcessadoRepository.registrarProcessamento(evento.eventId(), CONSUMIDOR_SALA, Instant.now(clock));
+        enviadorEmail.enviar(new MensagemTransacional(destinatario.email(), assunto, corpo)); //manda o email
+        eventoProcessadoRepository.registrarProcessamento(evento.eventId(), CONSUMIDOR_SALA, Instant.now(clock)); //marca como concluído
     }
 
-    /**
-     * Aviso de homologacao e publicacao do resultado final.
-     */
-    @EventListener
+    @EventListener //dispara automaticamente quando o resultado final do concurso sai (envia em lote para todos os aprovados)
     public void tratarResultadoFinalPublicado(ResultadoFinalPublicado evento) {
         Objects.requireNonNull(evento, "Evento ResultadoFinalPublicado obrigatorio.");
         if (eventoProcessadoRepository.jaFoiProcessado(evento.eventId(), CONSUMIDOR_RESULTADO_FINAL)) {
