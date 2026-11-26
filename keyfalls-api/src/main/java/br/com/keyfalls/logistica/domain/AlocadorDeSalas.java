@@ -14,18 +14,12 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Domain Service responsavel por distribuir candidatos homologados nas salas disponiveis
- * do mesmo cargo, priorizando mesmo bairro/cidade e menor distancia geografica (Strategy Pattern).
- */
-@Service
+@Service //gerencia a classe automaticamente identificando que ali fica a lógica de negócio
 public final class AlocadorDeSalas {
-
-    private final EstrategiaProximidadeAlocacao estrategiaProximidade;
-
+    private final EstrategiaProximidadeAlocacao estrategiaProximidade; //interface do Strategy (permite trocar a fórmula de distância)
     @Autowired
     public AlocadorDeSalas() {
-        this(new BairroCidadeMatchingStrategy());
+        this(new BairroCidadeMatchingStrategy()); //prioriza mesmo bairro e cidade
     }
 
     public AlocadorDeSalas(EstrategiaProximidadeAlocacao estrategiaProximidade) {
@@ -35,6 +29,7 @@ public final class AlocadorDeSalas {
         );
     }
 
+    //dados mínimos do candidato necessários para a alocação
     public record CandidatoHomologadoParaAlocacao(
         InscricaoId inscricaoId,
         CargoId cargoId,
@@ -47,37 +42,39 @@ public final class AlocadorDeSalas {
         }
     }
 
+    //metodo principal, recebe todos os candidatos aprovados e os locais cadastrados
     public List<AlocacaoDeSala> distribuirCandidatos(
         List<CandidatoHomologadoParaAlocacao> candidatosHomologados,
         List<LocalDeProva> locaisDisponiveis
     ) {
         Objects.requireNonNull(candidatosHomologados, "Lista de candidatos obrigatoria.");
         Objects.requireNonNull(locaisDisponiveis, "Lista de locais de prova obrigatoria.");
-
         List<AlocacaoDeSala> alocacoesGeradas = new ArrayList<>();
-
-        for (CandidatoHomologadoParaAlocacao candidato : candidatosHomologados) {
+        
+    for (CandidatoHomologadoParaAlocacao candidato : candidatosHomologados) {
+            //1- Cria o critério de ordenação conforme o endereço do candidato
             Comparator<LocalDeProva> porProximidade =
                 estrategiaProximidade.comparadorDeProximidadePara(candidato.enderecoResidencial());
-
+            //2- Ve escolas com vaga para o cargo e escolhe a mais próxima (.min)
             LocalDeProva localEscolhido = locaisDisponiveis.stream()
-                .filter(local -> local.encontrarPrimeiraSalaDisponivelParaCargo(candidato.cargoId()).isPresent())
-                .min(porProximidade)
-                .orElseThrow(() -> new RegraDeNegocioException(
-                    "Nao ha sala disponivel com capacidade para o cargo %s (Inscricao: %s)."
+                .filter(local -> local.encontrarPrimeiraSalaDisponivelParaCargo(candidato.cargoId()).isPresent()).min(porProximidade)
+                .orElseThrow(() -> new RegraDeNegocioException("Nao ha sala disponivel com capacidade para o cargo %s (Inscricao: %s)." //se faltar vagas
                         .formatted(candidato.cargoId().valor(), candidato.inscricaoId().valor())
                 ));
 
+            //3- Pega a primeira sala livre
             Sala salaDisponivel = localEscolhido
                 .encontrarPrimeiraSalaDisponivelParaCargo(candidato.cargoId())
                 .orElseThrow();
 
+            //4- Ocupa a vaga e atualiza a capacidade
             localEscolhido.alocarCandidatoEmSalaEspecifica(
                 salaDisponivel.id(),
                 candidato.inscricaoId(),
                 candidato.cargoId()
             );
 
+            //5- Gera o comprovante que foi realmente alocado
             AlocacaoDeSala alocacao = AlocacaoDeSala.vincular(
                 AlocacaoDeSalaId.novo(),
                 candidato.inscricaoId(),
@@ -88,6 +85,6 @@ public final class AlocadorDeSalas {
             alocacoesGeradas.add(alocacao);
         }
 
-        return Collections.unmodifiableList(alocacoesGeradas);
+        return Collections.unmodifiableList(alocacoesGeradas); //retorna a lista final alterada protegida
     }
 }
