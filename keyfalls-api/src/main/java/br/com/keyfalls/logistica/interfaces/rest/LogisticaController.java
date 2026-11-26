@@ -26,31 +26,31 @@ import java.net.URI;
 import java.util.Objects;
 import java.util.UUID;
 
-@RestController
+@RestController //porta de entrada REST da API
 @Tag(name = "3. Logistica de Prova", description = "Locais de prova, salas homogeneas por cargo, alocacao por proximidade e lista de presenca")
-@SecurityRequirement(name = "bearerJwt")
+@SecurityRequirement(name = "bearerJwt") //autenticação via token JWT
 public class LogisticaController {
 
-    private final LogisticaUseCases logisticaUseCases;
+    private final LogisticaUseCases logisticaUseCases; //conexao para a camada de regras
 
     public LogisticaController(LogisticaUseCases logisticaUseCases) {
         this.logisticaUseCases = Objects.requireNonNull(logisticaUseCases);
     }
 
-    @PostMapping("/concursos/{id}/locais")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/concursos/{id}/locais") //1- Cadastrar escola/local de prova
+    @PreAuthorize("hasRole('ADMIN')") 
     @Operation(summary = "Credencia um local de prova com suas salas (vinculadas a cargos) e fiscais")
     public ResponseEntity<LocalProvaResponse> cadastrarLocal(
         @PathVariable("id") UUID concursoId,
-        @Valid @RequestBody CadastrarLocalProvaRequest request
+        @Valid @RequestBody CadastrarLocalProvaRequest request //validação
     ) {
-        var out = logisticaUseCases.cadastrarLocalSalasEFiscais(request.toCommand(concursoId));
+        var out = logisticaUseCases.cadastrarLocalSalasEFiscais(request.toCommand(concursoId)); //volta a lógica principal
         return ResponseEntity
-            .created(URI.create("/concursos/" + concursoId + "/locais/" + out.localDeProvaId()))
+            .created(URI.create("/concursos/" + concursoId + "/locais/" + out.localDeProvaId())) //retorna status 201 (CRIADO)
             .body(LocalProvaResponse.from(out));
     }
 
-    @PostMapping("/concursos/{id}/alocacoes")
+    @PostMapping("/concursos/{id}/alocacoes") //2- Distribuir candidatos nas salas
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Executa o AlocadorDeSalas distribuindo candidatos homologados por proximidade/bairro")
     @ApiResponses({
@@ -59,20 +59,20 @@ public class LogisticaController {
         @ApiResponse(responseCode = "422", description = "Incompatibilidade de cargo na sala")
     })
     public ResponseEntity<AlocacaoExecutadaResponse> executarAlocacoes(@PathVariable("id") UUID concursoId) {
-        var out = logisticaUseCases.executarAlocacaoPorProximidade(concursoId);
-        return ResponseEntity.accepted().body(AlocacaoExecutadaResponse.from(out));
+        var out = logisticaUseCases.executarAlocacaoPorProximidade(concursoId); //chamando o algoritmo de alocação
+        return ResponseEntity.accepted().body(AlocacaoExecutadaResponse.from(out)); //retorna status 202 (Aceito)
     }
 
-    @PostMapping("/salas/{id}/presencas")
-    @PreAuthorize("hasAnyRole('FISCAL', 'ADMIN')")
+    @PostMapping("/salas/{id}/presencas") //3- Registrar chamada no dia da prova
+    @PreAuthorize("hasAnyRole('FISCAL', 'ADMIN')") //fiscais tambem
     @Operation(summary = "Registra a lista de presenca assinada pelos candidatos na sala")
     public ResponseEntity<ListaPresencaResponse> registrarPresencas(
         @PathVariable("id") UUID salaId,
-        @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+        @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, //pega os dados do usuário logado pelo token
         @Valid @RequestBody RegistrarPresencasSalaRequest request
     ) {
-        UUID operadorId = UUID.fromString(jwt.getSubject());
-        var out = logisticaUseCases.registrarListaDePresenca(request.toCommand(salaId, operadorId));
-        return ResponseEntity.ok(ListaPresencaResponse.from(out));
+        UUID operadorId = UUID.fromString(jwt.getSubject()); //pega o id de quem está registrando
+        var out = logisticaUseCases.registrarListaDePresenca(request.toCommand(salaId, operadorId)); //salva a lista de presença
+        return ResponseEntity.ok(ListaPresencaResponse.from(out)); //retorna status 200 (OK)
     }
 }
