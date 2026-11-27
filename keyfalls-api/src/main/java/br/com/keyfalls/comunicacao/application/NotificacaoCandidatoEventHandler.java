@@ -33,9 +33,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
-/*-Observer Pattern via @EventListener e Slf4j
-  -protegido por idempotencia. */
-
 @Service //fica "ouvindo" eventos do sistema para disparar emails automaticamente
 public class NotificacaoCandidatoEventHandler {
 
