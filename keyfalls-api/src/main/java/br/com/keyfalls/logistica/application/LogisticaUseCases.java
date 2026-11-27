@@ -4,9 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Portas de entrada (Inbound Ports) da camada application para o contexto Logistica.
- */
+
 public interface LogisticaUseCases {
 
     record SalaCadastroInput(
