@@ -1,3 +1,5 @@
+André Luiz Rodrigues, Paulo Roberto da Rocha e Fellipo Rolemberg.
+
 # KeyFalls API
 
 API REST para gestão de concursos públicos desenvolvida em **Java 21**, **Spring Boot 3.3.5**, **Spring Data JPA / Hibernate** e banco **H2 em memória**.
